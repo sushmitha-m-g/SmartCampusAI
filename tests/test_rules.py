@@ -54,3 +54,13 @@ def test_is_free_validates_time_format(users):
         s.is_free(users["student"], 2, tomorrow_plus(), "2pm", "3pm")
     with pytest.raises(ValueError):
         s.is_free(users["student"], 2, tomorrow_plus(), "15:00", "14:00")
+
+def test_agent_cancel_tool_does_not_cancel(users):
+    u, d = users["lecturer"], tomorrow_plus()
+    bid = s.create_booking(u, 2, d, 1, 20, "Seminar", confirmed=True)
+    state = {}
+    agent.run_tool(u, "cancel_booking", {"booking_id": bid}, state)
+    assert state["pending"]["action"] == "cancel"
+    assert state["pending"]["booking_id"] == bid
+    booking = next(b for b in s.get_bookings(u) if b["booking_id"] == bid)
+    assert booking["booking_status"] == "Confirmed"

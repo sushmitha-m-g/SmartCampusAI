@@ -1,4 +1,5 @@
 from datetime import timedelta
+import html
 import streamlit as st
 import db, services as s, agent
 
@@ -21,6 +22,37 @@ def buildings():
     return [r["building"] for r in s.rows("SELECT DISTINCT building FROM classrooms")]
 
 def slot_name(x): return f"{x['start_time']} - {x['end_time']}"
+
+def render_chat(messages):
+    if not messages:
+        st.info("Start a conversation below to search rooms, check availability, book, or cancel.")
+        return
+    bubbles = []
+    for m in messages:
+        is_user = m["role"] == "user"
+        align = "flex-end" if is_user else "flex-start"
+        bg = "#d9fdd3" if is_user else "#ffffff"
+        radius = "12px 12px 2px 12px" if is_user else "12px 12px 12px 2px"
+        sender = "You" if is_user else "SmartCampus AI"
+        label_color = "#0b5e4b" if is_user else "#1f5f8b"
+        body = html.escape(m["content"])
+        bubbles.append(
+            f'<div style="display:flex;justify-content:{align};margin:8px 0;">'
+            f'<div style="max-width:75%;background:{bg};color:#111b21;padding:8px 12px;'
+            f'border-radius:{radius};box-shadow:0 1px 2px rgba(0,0,0,0.12);line-height:1.45;'
+            f'word-wrap:break-word;white-space:pre-wrap;">'
+            f'<div style="font-size:0.75rem;font-weight:600;color:{label_color};margin-bottom:2px;">{sender}</div>'
+            f'{body}'
+            f'</div></div>'
+        )
+    st.html(
+        '<div style="background:#efeae2;border-radius:12px;padding:12px 16px;'
+        'max-height:60vh;overflow-y:auto;margin-bottom:12px;'
+        'display:flex;flex-direction:column-reverse;">'
+        '<div>'
+        + "".join(bubbles)
+        + '</div></div>'
+    )
 
 if "user" not in st.session_state:
     st.title("SmartCampus AI")
@@ -109,19 +141,29 @@ elif page == "Bookings":
                 st.rerun()
 
 elif page == "AI Assistant":
-    for m in agent.history(user, 50):
-        st.chat_message("user" if m["role"] == "user" else "assistant").write(m["content"])
+    render_chat(agent.history(user, 50))
     pending = st.session_state.get("pending")
     if pending:
-        st.warning("Confirm booking: " + pending["label"])
-        yes, no = st.columns(2)
-        if yes.button("Confirm booking"):
-            args = {k: v for k, v in pending.items() if k != "label"}
-            if attempt(s.create_booking, user, confirmed=True, **args):
-                agent.save(user, "model", "Booking confirmed: " + pending["label"])
+        action = pending.get("action", "book")
+        if action == "cancel":
+            st.warning("Confirm cancellation: " + pending["label"])
+            yes, no = st.columns(2)
+            if yes.button("Confirm cancellation"):
+                if attempt(s.cancel_booking, user, pending["booking_id"]):
+                    agent.save(user, "model", "Booking cancelled: " + pending["label"])
+                    del st.session_state.pending; st.rerun()
+            if no.button("Discard"):
                 del st.session_state.pending; st.rerun()
-        if no.button("Discard"):
-            del st.session_state.pending; st.rerun()
+        else:
+            st.warning("Confirm booking: " + pending["label"])
+            yes, no = st.columns(2)
+            if yes.button("Confirm booking"):
+                args = {k: v for k, v in pending.items() if k not in ("label", "action")}
+                if attempt(s.create_booking, user, confirmed=True, **args):
+                    agent.save(user, "model", "Booking confirmed: " + pending["label"])
+                    del st.session_state.pending; st.rerun()
+            if no.button("Discard"):
+                del st.session_state.pending; st.rerun()
     text = st.chat_input("Ask about classrooms or bookings")
     if text:
         try:

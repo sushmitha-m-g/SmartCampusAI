@@ -1,5 +1,10 @@
 # SmartCampus AI
 
+## Documentation
+- [Running Guide (Clone to Streamlit Run)](RUNNING_GUIDE.md)
+- [Software Requirements Specification (SRS)](SRS.md)
+- [Presentation Slides](PRESENTATION.md)
+
 ## Run on Windows 11 (PowerShell, inside the unzipped folder)
     & (Get-Command python3).Source -m venv .venv
     .venv\Scripts\Activate.ps1

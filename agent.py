@@ -22,6 +22,8 @@ TOOLS = [
  tool("list_time_slots","Bookable time slots.",{},[]),
  tool("create_booking","Prepare a booking for the user to confirm with a button. Does NOT book.",
       {**BOOK,"purpose":S,"equipment":L},[*BOOK,"purpose"]),
+ tool("cancel_booking","Prepare a booking cancellation for the user to confirm with a button. Does NOT cancel. Use booking_id from get_booking_details.",
+      {"booking_id":I},["booking_id"]),
  tool("find_alternative_classrooms","Other suitable rooms in the same building. Use classroom_id from search_classrooms and slot_id from list_time_slots.",{**BOOK,"equipment":L},list(BOOK)),
  tool("get_booking_details","The user's bookings (all, for administrators).",{},[]),
 ]
@@ -40,8 +42,17 @@ def run_tool(user, name, a, state):
     if name == "create_booking":
         if not a.get("purpose","").strip(): raise ValueError("Ask for the purpose.")
         room, slot = s.check_request(user, a["classroom_id"], a["day"], a["slot_id"], a["students"], a.get("equipment"))
-        state["pending"] = {**a, "label": f"{room['building']} {room['room_number']}, {a['day']}, "
+        state["pending"] = {**a, "action": "book", "label": f"{room['building']} {room['room_number']}, {a['day']}, "
                             f"{slot['start_time']}-{slot['end_time']}, {a['students']} students: {a['purpose']}"}
+        return {"status":"waiting for the user to press Confirm", "details": state["pending"]["label"]}
+    if name == "cancel_booking":
+        bid = a["booking_id"]
+        b = next((x for x in s.get_bookings(user) if x["booking_id"] == bid), None)
+        if not b or b["booking_status"] != "Confirmed":
+            raise PermissionError("That booking cannot be cancelled by you.")
+        state["pending"] = {"action": "cancel", "booking_id": bid,
+                            "label": f"Booking #{bid}: {b['building']} {b['room_number']}, {b['booking_date']}, "
+                                     f"{b['start_time']}-{b['end_time']} ({b['purpose']})"}
         return {"status":"waiting for the user to press Confirm", "details": state["pending"]["label"]}
     raise ValueError("Unknown tool")
 
@@ -89,7 +100,7 @@ def ask(user, text, state):
         "Pass dates as YYYY-MM-DD and times in 24-hour HH:MM format. "
         "Ask for any other missing detail. Bookings use the listed time slots; one booking is one slot. "
         "If a room is unavailable, explain and offer alternatives, never swap silently. "
-        "Never say a booking is made: the user must press Confirm.")
+        "Never say a booking is made or cancelled: the user must press Confirm to finalize any booking or cancellation.")
     client = genai.Client(api_key=key, http_options=types.HttpOptions(timeout=30000))
     config = types.GenerateContentConfig(system_instruction=prompt, tools=[types.Tool(function_declarations=TOOLS)])
     answer = "I could not finish within the tool limit. Please make the request simpler."
