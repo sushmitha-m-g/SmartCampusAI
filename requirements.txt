@@ -1,0 +1,6 @@
+streamlit>=1.51,<2
+google-genai>=1.49,<3
+bcrypt>=4.3
+python-dotenv>=1.1
+tzdata
+pytest>=8
